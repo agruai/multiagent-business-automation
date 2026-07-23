@@ -209,17 +209,17 @@ class QdrantMultitenantClient:
                     )
             
             # Search with tenant isolation
-            search_result = self.client.search(
+            search_response = self.client.query_points(
                 collection_name=self.collection_name,
-                query_vector=query_vector,
+                query=query_vector,
                 query_filter=tenant_filter,
                 limit=limit,
                 score_threshold=score_threshold  # PRD-specified noise reduction
             )
-            
+
             # Format results
             results = []
-            for scored_point in search_result:
+            for scored_point in search_response.points:
                 result = {
                     "id": scored_point.id,
                     "score": scored_point.score,

@@ -26,7 +26,7 @@ class VectorMemory:
             self.url = f"https://{self.url}"
         self.client = QdrantClient(url=self.url, api_key=self.api_key, timeout=60)
         genai.configure(api_key=os.getenv("GOOGLE_API_KEY"))
-        self.embedding_model = "models/embedding-001"
+        self.embedding_model = "models/gemini-embedding-001"
         self.collection_name = "agentflow_memory"
         self._setup_collection()
     
@@ -84,7 +84,7 @@ class VectorMemory:
         """Store document with semantic embedding"""
         try:
             # Generate embedding
-            embedding = genai.embed_content(model=self.embedding_model, content=text, task_type="retrieval_document")["embedding"]
+            embedding = genai.embed_content(model=self.embedding_model, content=text, task_type="retrieval_document", output_dimensionality=768)["embedding"]
             
             # Create point
             point_id = self._generate_id(text, agent)
@@ -118,7 +118,7 @@ class VectorMemory:
         """Perform semantic search"""
         try:
             # Generate query embedding
-            query_embedding = genai.embed_content(model=self.embedding_model, content=query, task_type="retrieval_query")["embedding"]
+            query_embedding = genai.embed_content(model=self.embedding_model, content=query, task_type="retrieval_query", output_dimensionality=768)["embedding"]
             
             # Build filter
             filter_conditions = None
@@ -126,17 +126,17 @@ class VectorMemory:
                 filter_conditions = {"must": [{"key": "agent", "match": {"value": agent}}]}
             
             # Search
-            results = self.client.search(
+            response = self.client.query_points(
                 collection_name=self.collection_name,
-                query_vector=query_embedding,
+                query=query_embedding,
                 query_filter=filter_conditions,
                 limit=limit,
                 with_payload=True
             )
-            
+
             # Format results
             formatted_results = []
-            for result in results:
+            for result in response.points:
                 formatted_results.append({
                     "text": result.payload["text"],
                     "agent": result.payload["agent"],
@@ -236,7 +236,7 @@ class VectorMemory:
     async def add_document(self, text: str, metadata: Dict[str, Any], doc_id: str):
         """Add document with specific ID"""
         try:
-            embedding = genai.embed_content(model=self.embedding_model, content=text, task_type="retrieval_document")["embedding"]
+            embedding = genai.embed_content(model=self.embedding_model, content=text, task_type="retrieval_document", output_dimensionality=768)["embedding"]
             
             # Generate valid UUID from doc_id if it's not already valid
             import uuid
@@ -267,11 +267,11 @@ class VectorMemory:
     async def search(self, query: str, limit: int = 5, filter_conditions: Optional[Dict] = None) -> List[Dict[str, Any]]:
         """Search with optional filters and optimized parameters"""
         try:
-            query_embedding = genai.embed_content(model=self.embedding_model, content=query, task_type="retrieval_query")["embedding"]
+            query_embedding = genai.embed_content(model=self.embedding_model, content=query, task_type="retrieval_query", output_dimensionality=768)["embedding"]
             
-            results = self.client.search(
+            response = self.client.query_points(
                 collection_name=self.collection_name,
-                query_vector=query_embedding,
+                query=query_embedding,
                 query_filter=filter_conditions,
                 limit=limit,
                 with_payload=True,
@@ -282,12 +282,12 @@ class VectorMemory:
                 },
                 score_threshold=0.7  # Only return results with similarity above threshold
             )
-            
+
             return [{
                 "text": result.payload["text"],
                 "score": result.score,
                 "metadata": {k: v for k, v in result.payload.items() if k != "text"}
-            } for result in results]
+            } for result in response.points]
             
         except Exception as e:
             logger.error(f"Search failed: {e}")
@@ -306,9 +306,10 @@ class VectorMemory:
                 doc_id = doc.get("id", self._generate_id(text, metadata.get("agent", "system")))
                 
                 embedding = genai.embed_content(
-                    model=self.embedding_model, 
-                    content=text, 
-                    task_type="retrieval_document"
+                    model=self.embedding_model,
+                    content=text,
+                    task_type="retrieval_document",
+                    output_dimensionality=768
                 )["embedding"]
                 
                 return PointStruct(

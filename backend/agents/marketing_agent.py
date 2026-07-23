@@ -137,7 +137,7 @@ class MarketingAgent(LangGraphAgent, InstagramMarketingMixin):
                 "content marketing", "SEO", "social media", "analytics",
                 "brand amplification", "content performance", "viral marketing", "influencer outreach"
             ],
-            "model": "deepseek/deepseek-chat:free",
+            "model": "openai/gpt-oss-20b:free",
             "temperature": 0.7,
             "confidence_threshold": 0.6,
             "description": "Enhanced marketing agent with content amplification and performance optimization"

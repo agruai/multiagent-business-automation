@@ -74,7 +74,7 @@ class LangGraphAgentV2:
         self.collaboration_manager = collaboration_manager
         
         # Initialize OpenRouter configuration
-        self.model = personality.get("model", "deepseek/deepseek-chat:free")
+        self.model = personality.get("model", "openai/gpt-oss-20b:free")
         self.api_key = self._get_openrouter_key()
         self.temperature = personality.get("temperature", 0.7)
         self.max_tokens = personality.get("max_tokens", 2000)

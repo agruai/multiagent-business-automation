@@ -303,7 +303,7 @@ class LegalAgent(LangGraphAgent):
             "tone": "precise and thorough",
             "focus": "risk mitigation and compliance",
             "expertise": ["privacy law", "terms of service", "regulatory compliance", "data protection"],
-            "model": "deepseek/deepseek-chat:free",
+            "model": "openai/gpt-oss-20b:free",
             "temperature": 0.3,
             "confidence_threshold": 0.8,
             "description": "Ensures legal compliance and generates legal documents"

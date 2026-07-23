@@ -12,7 +12,7 @@ class CofounderAgent(LangGraphAgent):
     
     def __init__(self, memory_manager, approval_manager):
         personality = {
-            "model": "deepseek/deepseek-chat:free",
+            "model": "openai/gpt-oss-20b:free",
             "temperature": 0.6,
             "expertise": ["strategy", "market analysis", "vision setting"]
         }
