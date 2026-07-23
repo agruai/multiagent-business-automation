@@ -148,24 +148,27 @@ class EnhancedQueueManager:
             "status": "pending"
         }
         
-        # Add to appropriate queue with priority scoring
-        priority_score = self._calculate_priority_score(priority, queue_type)
-        
         try:
-            # Store task in Redis with priority
-            await self.redis.zadd(
-                f"queue:{queue_type}",
-                {json.dumps(enhanced_task): priority_score}
+            # Add task as a real bullmq job on the matching queue
+            job_id = await self.queue_manager.add_job(
+                queue_type,
+                enhanced_task,
+                job_id=enhanced_task["id"],
+                options={"priority": self._calculate_bullmq_priority(priority)}
             )
-            
+
+            if job_id is None:
+                logger.error(f"Failed to add task to queue: queue '{queue_type}' not found")
+                return None
+
             # Track in user rate limits
             if user_id:
                 await self._track_user_request(user_id, priority)
-            
+
             logger.info(f"Added task {enhanced_task['id']} to {queue_type} queue with priority {priority}")
-            
+
             return enhanced_task["id"]
-            
+
         except Exception as e:
             logger.error(f"Failed to add task to queue: {e}")
             return None
@@ -359,9 +362,20 @@ class EnhancedQueueManager:
         
         base_score = priority_scores.get(priority, 500)
         queue_weight = self.queue_config[QueueType(queue_type)]["priority_weight"]
-        
+
         # Higher score = higher priority (Redis ZREVRANGE for highest first)
         return base_score + queue_weight + datetime.now().timestamp()
+
+    def _calculate_bullmq_priority(self, priority: str) -> int:
+        """Map internal priority levels to bullmq's priority scale (1 = processed first)"""
+        priority_ranks = {
+            TaskPriority.URGENT.value: 1,
+            TaskPriority.HIGH.value: 2,
+            TaskPriority.NORMAL.value: 3,
+            TaskPriority.LOW.value: 4,
+            TaskPriority.BATCH.value: 5
+        }
+        return priority_ranks.get(priority, 3)
     
     async def _check_rate_limit(self, user_id: str, priority: Optional[str] = None) -> bool:
         """Check if user is within rate limits"""
@@ -540,17 +554,16 @@ class EnhancedQueueManager:
         
         try:
             for queue_type in QueueType:
-                queue_name = f"queue:{queue_type.value}"
-                delayed_queue = f"queue:delayed:{queue_type.value}"
-                dead_letter_queue = f"queue:dead_letter:{queue_type.value}"
-                
+                status = await self.queue_manager.get_queue_status(queue_type.value)
+
                 metrics["queues"][queue_type.value] = {
-                    "pending": await self.redis.zcard(queue_name),
-                    "delayed": await self.redis.zcard(delayed_queue),
-                    "failed": await self.redis.llen(dead_letter_queue),
+                    "pending": status.get("waiting", 0),
+                    "active": status.get("active", 0),
+                    "delayed": status.get("delayed", 0),
+                    "failed": status.get("failed", 0),
                     "config": self.queue_config[queue_type]
                 }
-            
+
             return metrics
             
         except Exception as e:

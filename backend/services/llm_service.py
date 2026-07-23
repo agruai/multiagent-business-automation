@@ -13,8 +13,8 @@ from datetime import datetime, timedelta
 import json
 from dotenv import load_dotenv
 
-# Load environment variables from parent directory
-env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../.env'))
+# Load environment variables from backend directory
+env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../.env'))
 load_dotenv(env_path)
 
 class LLMProvider(Enum):

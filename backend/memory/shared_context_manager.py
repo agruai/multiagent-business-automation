@@ -4,6 +4,7 @@ Shared Context Manager - Manages shared context across agents with role-based ac
 
 import asyncio
 import json
+import uuid
 from typing import Dict, List, Any, Optional, Set
 from datetime import datetime
 from loguru import logger
@@ -51,22 +52,17 @@ class SharedContextManager:
         # Subscribe to context update events
         event_bus.subscribe("shared_context_updated", self._handle_context_update)
     
-    async def store_shared_context(self, 
-                                 context_type: str, 
-                                 content: Dict[str, Any],
-                                 source_agent: str,
-                                 access_control: Optional[Dict[str, Any]] = None,
-                                 parent_version_id: Optional[str] = None,
-                                 change_description: Optional[str] = None,
-                                 confidence: float = 1.0) -> str:
-        """Store context that should be accessible to multiple agents"""
-        # Generate context ID if this is a new context
-        context_id = f"{context_type}_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-        
-        # Generate version ID
-        version_id = f"{context_id}_v{datetime.now().strftime('%Y%m%d%H%M%S')}"
-        
-        # Create version object
+    async def _add_version(self,
+                         context_id: str,
+                         context_type: str,
+                         content: Dict[str, Any],
+                         source_agent: str,
+                         parent_version_id: Optional[str] = None,
+                         change_description: Optional[str] = None,
+                         confidence: float = 1.0) -> str:
+        """Append a new version to an existing context_id, store it in memory, and publish the update event"""
+        version_id = f"{context_id}_v{uuid.uuid4().hex[:8]}"
+
         version = ContextVersion(
             version_id=version_id,
             content=content,
@@ -74,36 +70,18 @@ class SharedContextManager:
             parent_version_id=parent_version_id,
             change_description=change_description
         )
-        
-        # Store version
+
         if context_id not in self.context_versions:
             self.context_versions[context_id] = []
-        
+
         self.context_versions[context_id].append(version)
-        
-        # Set up access control
-        if context_id not in self.access_controls:
-            # Default access control if not specified
-            if not access_control:
-                access_control = {
-                    "read_roles": ["cofounder", "manager", "strategy", "finance", "legal", "marketing"],
-                    "write_roles": [source_agent.lower()],
-                    "owner": source_agent
-                }
-            
-            self.access_controls[context_id] = AccessControl(
-                read_roles=set(access_control.get("read_roles", [])),
-                write_roles=set(access_control.get("write_roles", [])),
-                owner=access_control.get("owner", source_agent)
-            )
-        
-        # Store in memory manager
+
         metadata = {
             "context_id": context_id,
             "version_id": version_id,
-            "access_control": self.access_controls[context_id].dict()
+            "access_control": self.access_controls[context_id].dict() if context_id in self.access_controls else {}
         }
-        
+
         await self.memory_manager.store_agent_memory(
             agent_name=source_agent,
             memory_type=f"shared_context_{context_type}",
@@ -112,7 +90,7 @@ class SharedContextManager:
             is_shared=True,
             confidence=confidence
         )
-        
+
         # Publish context update event
         await event_bus.publish("shared_context_updated", {
             "context_id": context_id,
@@ -121,8 +99,43 @@ class SharedContextManager:
             "source_agent": source_agent,
             "timestamp": datetime.now().isoformat()
         })
-        
+
         logger.info(f"Stored shared context {context_id} version {version_id} from {source_agent}")
+        return version_id
+
+    async def store_shared_context(self,
+                                 context_type: str,
+                                 content: Dict[str, Any],
+                                 source_agent: str,
+                                 access_control: Optional[Dict[str, Any]] = None,
+                                 parent_version_id: Optional[str] = None,
+                                 change_description: Optional[str] = None,
+                                 confidence: float = 1.0) -> str:
+        """Store a brand-new context that should be accessible to multiple agents"""
+        # Generate a new context ID. A uuid suffix keeps this collision-free
+        # even when multiple contexts of the same type are stored within the
+        # same second (timestamp alone isn't unique enough for that).
+        context_id = f"{context_type}_{datetime.now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
+
+        # Set up access control
+        if not access_control:
+            access_control = {
+                "read_roles": ["cofounder", "manager", "strategy", "finance", "legal", "marketing"],
+                "write_roles": [source_agent.lower()],
+                "owner": source_agent
+            }
+
+        self.access_controls[context_id] = AccessControl(
+            read_roles=set(access_control.get("read_roles", [])),
+            write_roles=set(access_control.get("write_roles", [])),
+            owner=access_control.get("owner", source_agent)
+        )
+
+        await self._add_version(
+            context_id, context_type, content, source_agent,
+            parent_version_id, change_description, confidence
+        )
+
         return context_id
     
     async def get_shared_context(self, 
@@ -224,12 +237,10 @@ class SharedContextManager:
         
         # Extract context type from context_id
         context_type = context_id.split("_")[0] if "_" in context_id else "general"
-        
-        # Store new version
-        await self.store_shared_context(
-            context_type=context_type,
-            content=new_content,
-            source_agent=updating_agent,
+
+        # Add new version to the existing context
+        await self._add_version(
+            context_id, context_type, new_content, updating_agent,
             parent_version_id=latest_version.version_id,
             change_description=change_description,
             confidence=1.0  # Assuming high confidence for explicit updates

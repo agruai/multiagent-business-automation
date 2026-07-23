@@ -10,9 +10,9 @@ from loguru import logger
 try:
     from qdrant_client import QdrantClient
     from qdrant_client.models import (
-        Distance, VectorParams, CreateCollection, PointStruct, 
+        Distance, VectorParams, CreateCollection, PointStruct,
         Filter, FieldCondition, MatchValue, PayloadSchemaType,
-        CreatePayloadIndex, UpdateCollection
+        UpdateCollection
     )
     QDRANT_AVAILABLE = True
 except ImportError:

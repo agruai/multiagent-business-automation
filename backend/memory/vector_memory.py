@@ -1,5 +1,5 @@
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct, ScalarQuantization, HnswConfigDiff, QuantizationConfig
+from qdrant_client.models import Distance, VectorParams, PointStruct, ScalarQuantization, ScalarQuantizationConfig, HnswConfigDiff
 from typing import List, Dict, Any, Optional, Union
 import asyncio
 import os
@@ -47,8 +47,8 @@ class VectorMemory:
                             ef_construct=128,  # Size of the dynamic candidate list for constructing the graph
                         ),
                         # Scalar quantization for memory efficiency
-                        quantization_config=QuantizationConfig(
-                            scalar=ScalarQuantization(
+                        quantization_config=ScalarQuantization(
+                            scalar=ScalarQuantizationConfig(
                                 type="int8",  # 8-bit quantization for memory efficiency
                                 always_ram=True  # Keep quantized vectors in RAM
                             )
@@ -194,19 +194,19 @@ class VectorMemory:
         try:
             collection_info = self.client.get_collection(self.collection_name)
             # Get additional telemetry for performance monitoring
-            telemetry = self.client.get_collection_cluster_info(self.collection_name)
-            
+            telemetry = self.client.collection_cluster_info(self.collection_name)
+
             return {
-                "vectors_count": collection_info.vectors_count,
+                "vectors_count": collection_info.points_count,
                 "status": "ready",
                 "collection_name": self.collection_name,
                 "points_count": collection_info.points_count,
                 "segments_count": collection_info.segments_count,
                 "indexed_vectors_count": collection_info.indexed_vectors_count,
-                "optimization_enabled": collection_info.optimizer_status.enabled if collection_info.optimizer_status else False,
+                "optimization_enabled": str(collection_info.optimizer_status) == "ok" if collection_info.optimizer_status else False,
                 "cluster_info": {
-                    "peer_count": len(telemetry.peer_id) if telemetry else 0,
-                    "shard_count": len(telemetry.shard_count) if telemetry else 0
+                    "peer_id": telemetry.peer_id if telemetry else 0,
+                    "shard_count": telemetry.shard_count if telemetry else 0
                 }
             }
         except Exception as e:

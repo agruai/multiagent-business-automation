@@ -9,6 +9,7 @@ from datetime import datetime
 from langchain.tools import BaseTool
 from langchain.schema import BaseMessage
 from .langgraph_base import LangGraphAgent
+from .instagram_marketing_extension import InstagramMarketingMixin
 from tools.web_search import WebSearchTool
 from tools.advanced_tools import ContentStrategyTool
 # Import Instagram and Slack integrations
@@ -125,7 +126,7 @@ class ContentGeneratorTool(BaseTool):
         return self._run(content_type, topic, tone)
 
 
-class MarketingAgent(LangGraphAgent):
+class MarketingAgent(LangGraphAgent, InstagramMarketingMixin):
     """Enhanced Marketing Agent - Content strategy + Brand amplification capabilities"""
     
     def __init__(self, memory_manager, approval_manager):
@@ -838,6 +839,18 @@ class MarketingAgent(LangGraphAgent):
         except Exception as e:
             logger.warning(f"Integration initialization failed: {e}")
     
+    async def _create_instagram_post(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Create and schedule Instagram post (delegates to InstagramMarketingMixin)"""
+        return await self.create_instagram_post(params)
+
+    async def _handle_instagram_dms(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Handle Instagram DM automation (delegates to InstagramMarketingMixin)"""
+        return await self.handle_instagram_dms(params)
+
+    async def _send_slack_notification(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Send Slack notification (delegates to InstagramMarketingMixin)"""
+        return await self.send_slack_notification(params)
+
     async def _manage_instagram_stories(self, params: Dict[str, Any]) -> Dict[str, Any]:
         """Manage Instagram stories automation"""
         if not self.instagram_client:

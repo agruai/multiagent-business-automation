@@ -9,7 +9,11 @@ from typing import Dict, List, Any, Optional, Callable
 from datetime import datetime
 from loguru import logger
 import redis.asyncio as redis
-from bullmq import Queue, Worker, Job, QueueEvents
+from bullmq import Queue, Worker, Job
+try:
+    from bullmq import QueueEvents
+except ImportError:
+    QueueEvents = None
 
 class QueueManager:
     """Redis-based queue system with BullMQ for task management"""
@@ -67,15 +71,17 @@ class QueueManager:
             return False
         
         try:
-            # Create standard queues
+            # Create the priority queues used by EnhancedQueueManager (must match
+            # the QueueType enum values in enhanced_queue_manager.py)
             standard_queues = [
-                "content_tasks",
-                "client_tasks",
-                "finance_tasks",
-                "research_tasks",
-                "system_tasks"
+                "priority",
+                "standard",
+                "batch",
+                "hitl",
+                "instagram",
+                "crm"
             ]
-            
+
             for queue_name in standard_queues:
                 await self.create_queue(queue_name)
             
@@ -95,33 +101,37 @@ class QueueManager:
         try:
             # Default options
             default_options = {
-                "removeOnComplete": 100,  # Keep last 100 completed jobs
-                "removeOnFail": 200,      # Keep last 200 failed jobs
                 "defaultJobOptions": {
-                    "attempts": 3,         # Retry failed jobs 3 times
+                    "removeOnComplete": 100,  # Keep last 100 completed jobs
+                    "removeOnFail": 200,      # Keep last 200 failed jobs
+                    "attempts": 3,            # Retry failed jobs 3 times
                     "backoff": {
                         "type": "exponential",
-                        "delay": 1000      # Start with 1 second delay
+                        "delay": 1000         # Start with 1 second delay
                     }
                 }
             }
-            
+
             # Merge with provided options
             queue_options = {**default_options, **(options or {})}
-            
-            # Create queue
+
+            # Create queue. Each Queue/Worker gets its own dedicated Redis
+            # connection (via the URL) rather than sharing self.redis directly:
+            # bullmq's RedisConnection reuses a passed-in client object as-is,
+            # so sharing one instance across many Queues/Workers means closing
+            # one during shutdown closes it out from under all the others.
             self.queues[queue_name] = Queue(
                 queue_name,
-                connection=self.redis,
-                **queue_options
+                {"connection": self.redis_url, **queue_options}
             )
-            
+
             # Create queue events listener
-            self.queue_events[queue_name] = QueueEvents(
-                queue_name,
-                connection=self.redis
-            )
-            
+            if QueueEvents:
+                self.queue_events[queue_name] = QueueEvents(
+                    queue_name,
+                    {"connection": self.redis_url}
+                )
+
             logger.info(f"Created queue: {queue_name}")
             return True
         except Exception as e:
@@ -142,12 +152,11 @@ class QueueManager:
             # Store handler
             self.job_handlers[queue_name] = handler
             
-            # Create worker
+            # Create worker (dedicated connection - see note in create_queue)
             self.workers[queue_name] = Worker(
                 queue_name,
                 self._process_job,
-                connection=self.redis,
-                concurrency=concurrency
+                {"connection": self.redis_url, "concurrency": concurrency}
             )
             
             logger.info(f"Registered worker for queue: {queue_name}")
@@ -169,12 +178,12 @@ class QueueManager:
             
         try:
             # Add job
-            job = await self.queues[queue_name].add(
-                data=data,
-                jobId=job_id,
-                opts=options
-            )
-            
+            opts = dict(options or {})
+            if job_id:
+                opts["jobId"] = job_id
+
+            job = await self.queues[queue_name].add(queue_name, data, opts)
+
             logger.info(f"Added job to {queue_name}: {job.id}")
             return job.id
         except Exception as e:
@@ -202,9 +211,9 @@ class QueueManager:
                 "id": job.id,
                 "data": job.data,
                 "status": await job.getState(),
-                "progress": await job.getProgress(),
-                "returnvalue": await job.getReturnvalue(),
-                "failedReason": await job.getFailedReason(),
+                "progress": job.progress,
+                "returnvalue": job.returnvalue,
+                "failedReason": job.failedReason,
                 "timestamp": job.timestamp,
                 "processedOn": job.processedOn,
                 "finishedOn": job.finishedOn,
@@ -226,12 +235,13 @@ class QueueManager:
             
         try:
             # Get counts
-            waiting = await self.queues[queue_name].count()
-            active = await self.queues[queue_name].getActiveCount()
-            completed = await self.queues[queue_name].getCompletedCount()
-            failed = await self.queues[queue_name].getFailedCount()
-            delayed = await self.queues[queue_name].getDelayedCount()
-            
+            counts = await self.queues[queue_name].getJobCounts()
+            waiting = counts.get("waiting", 0)
+            active = counts.get("active", 0)
+            completed = counts.get("completed", 0)
+            failed = counts.get("failed", 0)
+            delayed = counts.get("delayed", 0)
+
             return {
                 "name": queue_name,
                 "status": "active",
@@ -330,10 +340,13 @@ class QueueManager:
     async def stop_all(self) -> bool:
         """Stop all workers and close connections"""
         try:
-            # Stop all workers
-            for queue_name in list(self.workers.keys()):
-                await self.stop_worker(queue_name)
-            
+            # Stop all workers concurrently - each has its own dedicated
+            # connection (see create_queue), so closing them in parallel is
+            # safe and avoids paying each worker's drainDelay sequentially
+            await asyncio.gather(
+                *(self.stop_worker(queue_name) for queue_name in list(self.workers.keys()))
+            )
+
             # Close Redis connection
             if self.redis:
                 await self.redis.close()
@@ -348,10 +361,10 @@ class QueueManager:
             logger.error(f"Failed to stop queue system: {e}")
             return False
     
-    async def _process_job(self, job: Job) -> Any:
+    async def _process_job(self, job: Job, token: str = None) -> Any:
         """Process a job using the registered handler"""
-        queue_name = job.queueName
-        
+        queue_name = job.queue.name if job.queue else None
+
         if queue_name not in self.job_handlers:
             logger.warning(f"No handler registered for queue {queue_name}")
             return None

@@ -169,15 +169,9 @@ You are the central orchestrator for the entire agent ecosystem, responsible for
         conflicts = validation_result.get("conflicts", [])
         if conflicts:
             logger.warning(f"Found {len(conflicts)} conflicts in cross-agent validation")
-            
-            # Resolve conflicts
-            for conflict in conflicts:
-                conflict_type = conflict.get("type", "unknown")
-                resolution_strategy = self.cross_agent_validator.conflict_resolution_strategies.get(conflict_type)
-                
-                if resolution_strategy:
-                    resolution = await resolution_strategy(conflict)
-                    conflict["resolution"] = resolution
+
+            # Resolve conflicts using the validator's built-in resolution strategies
+            validation_result = await self.cross_agent_validator.resolve_conflicts(validation_result)
         
         # Emit event if event bus is available
         if self.event_bus:

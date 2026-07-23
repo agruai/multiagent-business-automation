@@ -1,0 +1,25 @@
+{
+  "name": "multiagent-business-automation",
+  "version": "1.0.0",
+  "description": "**Multi Agent for Business Automation** is a multi-agent orchestration platform for business automation and decision support. It coordinates specialized AI agents—each with distinct roles, personalities, and tools—through LangGraph workflows, shared memory, and human-in-the-loop (HITL) approval gates.",
+  "main": "integration_test.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agruai/multiagent-business-automation.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/agruai/multiagent-business-automation/issues"
+  },
+  "homepage": "https://github.com/agruai/multiagent-business-automation#readme",
+  "dependencies": {
+    "axios": "^1.18.1",
+    "chalk": "^4.1.2",
+    "ws": "^8.21.1"
+  }
+}

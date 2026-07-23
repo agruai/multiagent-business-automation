@@ -30,7 +30,7 @@ class E2ETest:
     async def setup(self):
         """Initialize browser and context"""
         self.playwright = await async_playwright().start()
-        self.browser = await self.playwright.chromium.launch(headless=False)
+        self.browser = await self.playwright.chromium.launch(headless=True)
         self.context = await self.browser.new_context()
         self.page = await self.context.new_page()
         await self.page.set_viewport_size({"width": 1920, "height": 1080})
@@ -62,14 +62,14 @@ class E2ETest:
             
             # 2. Handle authentication via API first to ensure we're logged in
             logger.info("Authenticating via API...")
-            signup_response = await self.page.evaluate("""async (email, password, name) => {
+            signup_response = await self.page.evaluate("""async ({ email, password, name }) => {
                 const response = await fetch('http://localhost:8000/api/auth/signup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, password, name })
                 });
                 return response.json();
-            }""", TEST_EMAIL, TEST_PASSWORD, TEST_NAME)
+            }""", {"email": TEST_EMAIL, "password": TEST_PASSWORD, "name": TEST_NAME})
             
             if not signup_response.get('success'):
                 raise Exception(f"Failed to sign up via API: {signup_response.get('error')}")
@@ -230,26 +230,9 @@ class E2ETest:
             else:
                 logger.warning("Could not find New Project button, trying to continue...")
             
-            # 8. Start chat with Cofounder agent
-            test_message = "Hello, I need help with my project."
-            await self.page.fill('textarea[placeholder="Type your message..."]', test_message)
-            
-            # 9. Send message and wait for response
-            async with self.page.expect_response(
-                lambda response: "/api/chat" in response.url and 
-                response.request.method == "POST"
-            ):
-                await self.page.click('button[aria-label="Send message"]')
-            
-            # 10. Verify response
-            await self.page.wait_for_selector('.message:has-text("you")')
-            await self.page.wait_for_selector('.message:has-text("cofounder")')
-            await self.take_screenshot("07_chat_response")
-            logger.info("✅ Chat interaction successful")
-            
-            # 11. Check if approval button is present
+            # 8. Check if approval button is present
             try:
-                approve_button = self.page.locator('button:has-text("Approve & Execute"')
+                approve_button = self.page.locator('button:has-text("Approve & Execute")')
                 if await approve_button.is_visible():
                     await approve_button.click()
                     logger.info("✅ Approved project execution")

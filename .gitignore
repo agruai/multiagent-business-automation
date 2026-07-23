@@ -13,8 +13,6 @@ eggs/
 *.md
 !README.md
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 var/
@@ -54,6 +52,9 @@ vector.db/
 # Logs
 *.log
 logs/
+
+# Test run artifacts
+screenshots/
 
 # IDE
 .vscode/

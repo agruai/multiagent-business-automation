@@ -21,6 +21,10 @@ class SupabaseAuth:
             self.supabase_key = "demo_key"
         
         self.security = HTTPBearer(auto_error=False)
+
+        # In-memory token -> user record store, used only in demo mode since
+        # there's no real backing auth provider to look users back up from.
+        self._demo_users: Dict[str, Dict[str, Any]] = {}
     
     async def sign_up(self, email: str, password: str, metadata: Dict[str, Any] = None) -> Dict[str, Any]:
         """Sign up new user"""
@@ -29,16 +33,20 @@ class SupabaseAuth:
             if not email or len(password) < 6:
                 return {"success": False, "error": "Email required and password must be at least 6 characters"}
             
+            user = {
+                "id": f"demo_{hash(email) % 10000}",
+                "email": email,
+                "name": metadata.get("name", email.split('@')[0]) if metadata else email.split('@')[0]
+            }
+            access_token = f"demo_token_{hash(email) % 10000}"
+            self._demo_users[access_token] = user
+
             return {
                 "success": True,
-                "user": {
-                    "id": f"demo_{hash(email) % 10000}",
-                    "email": email,
-                    "name": metadata.get("name", email.split('@')[0]) if metadata else email.split('@')[0]
-                },
-                "access_token": f"demo_token_{hash(email) % 10000}"
+                "user": user,
+                "access_token": access_token
             }
-        
+
         try:
             async with httpx.AsyncClient() as client:
                 response = await client.post(
@@ -74,16 +82,21 @@ class SupabaseAuth:
             if not email or len(password) < 6:
                 return {"success": False, "error": "Invalid email or password"}
             
+            access_token = f"demo_token_{hash(email) % 10000}"
+            # Reuse the record from a prior sign_up (with its real name) if present
+            user = self._demo_users.get(access_token) or {
+                "id": f"demo_{hash(email) % 10000}",
+                "email": email,
+                "name": email.split('@')[0]
+            }
+            self._demo_users[access_token] = user
+
             return {
                 "success": True,
-                "user": {
-                    "id": f"demo_{hash(email) % 10000}",
-                    "email": email,
-                    "name": email.split('@')[0]
-                },
-                "access_token": f"demo_token_{hash(email) % 10000}"
+                "user": user,
+                "access_token": access_token
             }
-        
+
         try:
             async with httpx.AsyncClient() as client:
                 response = await client.post(
@@ -114,14 +127,11 @@ class SupabaseAuth:
     async def get_user_from_token(self, token: str) -> Optional[Dict[str, Any]]:
         """Get user from JWT token"""
         if self.demo_mode or token.startswith("demo_token"):
-            # Extract user info from demo token
-            if token.startswith("demo_token_"):
-                user_id = token.split("_")[-1]
-                return {
-                    "id": f"demo_{user_id}",
-                    "email": "demo@agentflow.ai",
-                    "name": "Demo User"
-                }
+            # Return the real user this token was issued to, if it was
+            # created via sign_up/sign_in in this process; otherwise fall
+            # back to a generic demo identity.
+            if token in self._demo_users:
+                return self._demo_users[token]
             return {"id": "demo_user", "email": "demo@agentflow.ai", "name": "Demo User"}
         
         try:

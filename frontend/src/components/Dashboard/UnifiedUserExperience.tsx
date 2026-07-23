@@ -82,7 +82,7 @@ export const UnifiedUserExperience: React.FC = () => {
   const mockConversations: AgentConversation[] = [
     {
       agent_name: 'Marketing',
-      last_message: 'I've completed the content calendar for Q3',
+      last_message: "I've completed the content calendar for Q3",
       last_activity: new Date(Date.now() - 1000 * 60 * 10).toISOString(),
       unread_count: 0
     },
