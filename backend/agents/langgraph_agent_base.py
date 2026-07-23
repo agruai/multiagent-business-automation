@@ -27,7 +27,7 @@ class LangGraphAgentBase:
         self.role = role
         self.memory_manager = memory_manager
         self.personality = personality
-        self.model = personality.get("model", "deepseek/deepseek-chat:free")
+        self.model = personality.get("model", "openai/gpt-oss-20b:free")
         self.temperature = personality.get("temperature", 0.7)
         
         # Create internal workflow

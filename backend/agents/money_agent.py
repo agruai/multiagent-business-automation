@@ -8,7 +8,7 @@ class MoneyAgent(LangGraphAgent):
     
     def __init__(self, memory_manager, approval_manager):
         personality = {
-            "model": "deepseek/deepseek-chat:free",
+            "model": "openai/gpt-oss-20b:free",
             "temperature": 0.1,
             "expertise": ["cash flow analysis", "payment processing", "fraud detection", "financial monitoring"]
         }

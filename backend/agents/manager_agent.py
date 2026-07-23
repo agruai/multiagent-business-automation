@@ -16,7 +16,7 @@ class ManagerAgent(LangGraphAgent):
                 "product strategy", "user experience", "process optimization", "operational efficiency",
                 "mvp definition", "user personas", "process documentation", "workflow automation"
             ],
-            "model": "deepseek/deepseek-chat:free",
+            "model": "openai/gpt-oss-20b:free",
             "temperature": 0.4,
             "confidence_threshold": 0.8,
             "description": "Enhanced manager with product insights and workflow optimization capabilities"

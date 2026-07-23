@@ -4,6 +4,7 @@ Neo4j Graph Memory using Graphiti for agent relationships and context
 
 from typing import Dict, List, Any, Optional
 import os
+import uuid
 from datetime import datetime
 from neo4j import GraphDatabase
 from loguru import logger
@@ -67,7 +68,7 @@ class GraphMemory:
             """, task_id=task_id, agent_name=agent_name, timestamp=datetime.now().isoformat())
             
             # Create output node
-            output_id = f"{agent_name}_{task_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            output_id = f"{agent_name}_{task_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
             session.run("""
                 CREATE (o:Output {id: $output_id})
                 SET o.data = $data, o.confidence = $confidence, o.created_at = $timestamp
@@ -128,7 +129,9 @@ class GraphMemory:
             return datetime.now().isoformat()
         
         timestamp = datetime.now().isoformat()
-        output_id = f"{agent_name}_{memory_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        # A uuid suffix keeps this collision-free even when the same agent
+        # writes the same memory_type more than once within the same second.
+        output_id = f"{agent_name}_{memory_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
         
         with self.driver.session() as session:
             session.run("""
@@ -190,7 +193,7 @@ class GraphMemory:
             return datetime.now().isoformat()
         
         timestamp = datetime.now().isoformat()
-        output_id = f"private_{agent_name}_{memory_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        output_id = f"private_{agent_name}_{memory_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
         
         with self.driver.session() as session:
             session.run("""

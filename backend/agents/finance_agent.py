@@ -13,7 +13,7 @@ class FinanceAgent(LangGraphAgent):
             "tone": "analytical and quantitative",
             "focus": "financial modeling and ROI analysis",
             "expertise": ["financial modeling", "pricing strategy", "ROI analysis", "funding requirements"],
-            "model": "deepseek/deepseek-chat:free",
+            "model": "openai/gpt-oss-20b:free",
             "temperature": 0.3,
             "confidence_threshold": 0.8,
             "description": "Creates financial models, analyzes pricing strategies, and calculates ROI scenarios"

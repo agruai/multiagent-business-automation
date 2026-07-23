@@ -34,7 +34,7 @@ class TextGenerationMixin:
             doc_metadata = {
                 "generated_by": self.name if hasattr(self, "name") else "Unknown Agent",
                 "template": template_name,
-                **metadata or {}
+                **(metadata or {})
             }
             
             # Generate document

@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 import os
 
 # Load environment variables
-env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../.env'))
+env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '.env'))
 print(f"Loading environment from: {env_path}")
 load_dotenv(env_path)
 
@@ -184,7 +184,7 @@ async def signin(request: AuthRequest):
 @app.get("/api/auth/user")
 async def get_current_user(user: dict = Depends(supabase_auth.verify_token)):
     """Get current user"""
-    return user
+    return {"success": True, "user": user}
 
 @app.get("/api/projects")
 async def get_user_projects(user: dict = Depends(supabase_auth.verify_token)):
@@ -341,11 +341,15 @@ async def get_comprehensive_report():
     try:
         # Get all agent outputs
         outputs = await orchestrator.get_outputs()
-        
+
         # Generate comprehensive report
-        report = await report_generator.generate_comprehensive_report(outputs)
-        
-        return report
+        report = await report_generator.report_templates["comprehensive"](outputs)
+
+        return {
+            "report_type": "comprehensive",
+            "data": report,
+            "generated_at": report_generator._create_timestamp()
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -537,7 +541,7 @@ async def generate_pdf_report(request: dict):
         
         # Get comprehensive report data
         outputs = await orchestrator.get_outputs()
-        report_data = await report_generator.generate_comprehensive_report(outputs)
+        report_data = await report_generator.report_templates["comprehensive"](outputs)
         
         # Generate PDF
         pdf_path = await report_generator.generate_pdf_report(report_data, report_type)
@@ -797,10 +801,20 @@ async def websocket_endpoint(websocket: WebSocket):
     """WebSocket endpoint for real-time agent updates"""
     await manager.connect(websocket)
     try:
+        # Send an initial update right away so clients get immediate
+        # feedback instead of waiting out the first 5-second interval
+        if orchestrator:
+            agent_status = await orchestrator.get_agents_status()
+            await websocket.send_json({
+                "type": "agent_status",
+                "data": agent_status,
+                "timestamp": datetime.now().isoformat()
+            })
+
         while True:
             # Keep connection alive and send periodic updates
             await asyncio.sleep(5)
-            
+
             # Send agent status updates
             if orchestrator:
                 agent_status = await orchestrator.get_agents_status()

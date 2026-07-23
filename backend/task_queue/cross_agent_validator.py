@@ -776,8 +776,9 @@ class CrossAgentValidator:
             "average_confidence": avg_confidence,
             "average_conflict_count": avg_conflict_count,
             "by_type": type_stats
-        }    asyn
-c def resolve_conflicts(self, 
+        }
+
+    async def resolve_conflicts(self,
                               validation_result: Dict[str, Any],
                               task_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """

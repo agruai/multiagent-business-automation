@@ -4,7 +4,10 @@ Test script for the enhanced manager agent
 
 import asyncio
 import json
+from dotenv import load_dotenv
 from loguru import logger
+
+load_dotenv()
 
 from memory.memory_manager import MemoryManager
 from approvals.approval_manager import ApprovalManager

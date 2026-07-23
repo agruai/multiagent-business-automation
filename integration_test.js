@@ -67,8 +67,8 @@ const tests = [
       throw new Error('No agents found');
     }
     
-    // Check for required agents
-    const requiredAgents = ['Cofounder', 'Manager', 'Product', 'Finance', 'Marketing', 'Legal'];
+    // Check for required agents (Manager covers product strategy - there's no separate Product agent)
+    const requiredAgents = ['Cofounder', 'Manager', 'Finance', 'Marketing', 'Legal'];
     for (const agent of requiredAgents) {
       if (!agents[agent]) {
         throw new Error(`Required agent not found: ${agent}`);

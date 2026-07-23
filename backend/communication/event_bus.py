@@ -26,8 +26,24 @@ class EnhancedEventBus:
         self.active_agents: Dict[str, bool] = {}
         self.event_filters: Dict[str, Callable] = {}  # agent_id -> filter_function
     
-    async def publish(self, event: AgentEvent):
-        """Publish event to subscribers"""
+    async def publish(self, event, content: Optional[Dict[str, Any]] = None,
+                     from_agent: str = "system", to_agent: Optional[str] = None):
+        """Publish event to subscribers.
+
+        Accepts either a pre-built AgentEvent, or the (event_type: str, content: dict)
+        convenience form used throughout the codebase, which is wrapped into an
+        AgentEvent automatically.
+        """
+        if isinstance(event, str):
+            event = AgentEvent(
+                id=f"{event}_{datetime.now().strftime('%Y%m%d%H%M%S%f')}",
+                from_agent=from_agent,
+                to_agent=to_agent,
+                event_type=event,
+                content=content or {},
+                timestamp=datetime.now()
+            )
+
         self.event_log.append(event)
         
         # Update shared context if event contains context updates
@@ -59,6 +75,10 @@ class EnhancedEventBus:
                         except Exception as e:
                             print(f"Error delivering event to {agent_id}: {e}")
     
+    async def emit(self, event_type: str, content: Optional[Dict[str, Any]] = None, **kwargs):
+        """Alias for publish() using the (event_type, content) convenience form"""
+        await self.publish(event_type, content, **kwargs)
+
     def _should_deliver_event(self, agent_id: str, event: AgentEvent) -> bool:
         """Check if event should be delivered to agent based on filters"""
         if agent_id in self.event_filters:
